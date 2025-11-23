@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AJAX Weather App</title>
+  <style>
+    body { font-family: system-ui, Arial; max-width:700px; margin:40px auto; padding:20px; line-height:1.4; }
+    .card { border:1px solid #ddd; padding:18px; border-radius:8px; box-shadow: 0 6px 18px rgba(0,0,0,0.03); }
+    input[type="text"]{ padding:10px; width:70%; font-size:16px; border:1px solid #ccc; border-radius:6px; }
+    button{ padding:10px 14px; font-size:16px; margin-left:8px; border-radius:6px; cursor:pointer; }
+    #output { margin-top:14px; }
+    .error { color:crimson; }
+    .small { color:#555; font-size:14px; margin-top:6px; }
+  </style>
+</head>
+<body>
+  <h1>AJAX Weather App</h1>
+  <div class="card">
+    <p>Enter a city name and click <strong>Get Weather</strong>.</p>
+
+    <div>
+      <input id="cityInput" type="text" placeholder="e.g. London, Mumbai, New York" />
+      <button id="getBtn">Get Weather</button>
+    </div>
+
+    <div id="output" aria-live="polite">
+      <p class="small">Result will appear here...</p>
+    </div>
+  </div>
+
+  <script>
+    const btn = document.getElementById('getBtn');
+    const input = document.getElementById('cityInput');
+    const output = document.getElementById('output');
+
+    // Map of Open-Meteo weather codes (short descriptions)
+    const weatherCodeMap = {
+      0: "Clear sky",
+      1: "Mainly clear",
+      2: "Partly cloudy",
+      3: "Overcast",
+      45: "Fog",
+      48: "Depositing rime fog",
+      51: "Light drizzle",
+      53: "Moderate drizzle",
+      55: "Dense drizzle",
+      56: "Light freezing drizzle",
+      57: "Dense freezing drizzle",
+      61: "Slight rain",
+      63: "Moderate rain",
+      65: "Heavy rain",
+      66: "Light freezing rain",
+      67: "Heavy freezing rain",
+      71: "Slight snow fall",
+      73: "Moderate snow fall",
+      75: "Heavy snow fall",
+      77: "Snow grains",
+      80: "Slight rain showers",
+      81: "Moderate rain showers",
+      82: "Violent rain showers",
+      85: "Slight snow showers",
+      86: "Heavy snow showers",
+      95: "Thunderstorm",
+      96: "Thunderstorm with slight hail",
+      99: "Thunderstorm with heavy hail"
+    };
+
+    // Helper: show a friendly message
+    function showMessage(html, isError = false) {
+      output.innerHTML = `<div class="${isError ? 'error' : ''}">${html}</div>`;
+    }
+
+    // Main flow: on click, do geocoding -> fetch weather -> display
+    btn.addEventListener('click', async () => {
+      const city = input.value.trim();
+      if (!city) {
+        showMessage('Please enter a city name.', true);
+        return;
+      }
+
+      showMessage('Searching for city…');
+
+      try {
+        // 1) Geocoding: get latitude & longitude for city
+        const geoUrl = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=en&format=json';
+        const geoResp = await fetch(geoUrl);
+        if (!geoResp.ok) throw new Error('Geocoding request failed.');
+        const geoData = await geoResp.json();
+
+        if (!geoData.results || geoData.results.length === 0) {
+          showMessage('City not found. Try a more specific name (e.g. "London, UK" or "Delhi, IN").', true);
+          return;
+        }
+
+        const place = geoData.results[0];
+        const lat = place.latitude;
+        const lon = place.longitude;
+        const placeName = `${place.name}${place.admin1 ? ', ' + place.admin1 : ''}${place.country ? ', ' + place.country : ''}`;
+
+        showMessage('Fetching current weather for <strong>' + placeName + '</strong>…');
+
+        // 2) Weather: get current weather using Open-Meteo
+        // Request current_weather only (no API key)
+        const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&timezone=auto`;
+        const weatherResp = await fetch(weatherUrl);
+        if (!weatherResp.ok) throw new Error('Weather request failed.');
+        const weatherJson = await weatherResp.json();
+
+        if (!weatherJson.current_weather) {
+          showMessage('Weather data is unavailable for this location.', true);
+          return;
+        }
+
+        const w = weatherJson.current_weather;
+        const temperature = w.temperature;    // °C
+        const windspeed = w.windspeed;       // km/h
+        const winddir = w.winddirection;     // degrees
+        const code = w.weathercode;          // numeric code
+
+        const codeText = weatherCodeMap[code] || 'Unknown weather';
+
+        // Display nicely
+        output.innerHTML = `
+          <h3>${placeName}</h3>
+          <p><strong>Temperature:</strong> ${temperature} °C</p>
+          <p><strong>Condition:</strong> ${codeText} (code ${code})</p>
+          <p><strong>Wind:</strong> ${windspeed} km/h, ${winddir}°</p>
+          <p class="small">Data source: Open-Meteo (no API key required)</p>
+        `;
+      } catch (err) {
+        console.error(err);
+        showMessage('An error occurred: ' + err.message, true);
+      }
+    });
+
+    // Allow pressing Enter to search
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') btn.click();
+    });
+  </script>
+</body>
+</html>
